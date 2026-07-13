@@ -16,7 +16,8 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 
 <style>
-  :root{
+  :root,
+  html[data-theme="dark"] {
     --bg: #0B0F1A;
     --panel: #131826;
     --panel-border: #232B40;
@@ -25,6 +26,19 @@
     --accent: #F2A65A;
     --accent-dim: #7A5A32;
     --danger: #E4604F;
+    --overlay-scrim: rgba(0,0,0,0.5);
+  }
+
+  html[data-theme="light"] {
+    --bg: #F4F5F8;
+    --panel: #FFFFFF;
+    --panel-border: #DEE2EA;
+    --text: #1B2130;
+    --text-dim: #6B7280;
+    --accent: #C97A34;
+    --accent-dim: #F0DCC4;
+    --danger: #C4382A;
+    --overlay-scrim: rgba(20,24,34,0.25);
   }
 
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -67,27 +81,125 @@
     z-index: 500;
     pointer-events: none;
   }
-  .brand {
-    font-size: 15px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
+  .menu-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--panel);
     color: var(--text);
-    background: rgba(19,24,38,0.72);
-    padding: 6px 12px;
-    border-radius: 20px;
     border: 1px solid var(--panel-border);
-    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.25);
   }
+  .menu-btn:active { background: var(--accent-dim); }
+  .menu-btn svg { width: 20px; height: 20px; }
+
   .status-pill {
     font-size: 12px;
     color: var(--text-dim);
-    background: rgba(19,24,38,0.72);
+    background: var(--panel);
     padding: 6px 12px;
     border-radius: 20px;
     border: 1px solid var(--panel-border);
     backdrop-filter: blur(8px);
+    pointer-events: auto;
   }
   .status-pill.live { color: var(--accent); }
+
+  /* ドロワーメニュー */
+  .drawer-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--overlay-scrim);
+    z-index: 900;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .drawer-scrim.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .drawer {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 78%;
+    max-width: 320px;
+    background: var(--panel);
+    border-right: 1px solid var(--panel-border);
+    z-index: 950;
+    transform: translateX(-100%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    padding: calc(env(safe-area-inset-top, 0px) + 20px) 20px 20px 20px;
+    overflow-y: auto;
+  }
+  .drawer.open { transform: translateX(0); }
+
+  .drawer-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text);
+    margin: 0 0 24px 0;
+  }
+  .drawer-section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin: 0 0 10px 0;
+  }
+  .theme-toggle {
+    display: flex;
+    background: var(--bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+    margin-bottom: 28px;
+  }
+  .theme-toggle button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 10px 8px;
+    border-radius: 9px;
+  }
+  .theme-toggle button svg { width: 15px; height: 15px; }
+  .theme-toggle button.active {
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    border: 1px solid var(--panel-border);
+  }
+  .drawer-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 4px;
+    color: var(--text-dim);
+    font-size: 14px;
+    border-bottom: 1px solid var(--panel-border);
+  }
+  .drawer-menu-item svg { width: 18px; height: 18px; opacity: 0.6; }
+  .drawer-footnote {
+    margin-top: 20px;
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.6;
+  }
 
   /* 現在地ボタン */
   .locate-btn {
@@ -98,6 +210,7 @@
     height: 54px;
     border-radius: 50%;
     background: var(--panel);
+    color: var(--accent);
     border: 1px solid var(--panel-border);
     display: flex;
     align-items: center;
@@ -160,19 +273,52 @@
 <div id="map"></div>
 
 <div class="topbar">
-  <div class="brand">DriveMap</div>
+  <button class="menu-btn" id="menuBtn" aria-label="メニューを開く">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"></path>
+    </svg>
+  </button>
   <div class="status-pill" id="statusPill">位置情報を待機中</div>
 </div>
 
+<div class="drawer-scrim" id="drawerScrim"></div>
+<div class="drawer" id="drawer">
+  <p class="drawer-title">DriveMap</p>
+
+  <p class="drawer-section-label">表示モード</p>
+  <div class="theme-toggle" id="themeToggle">
+    <button data-theme="light" id="lightBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+      ライト
+    </button>
+    <button data-theme="dark" id="darkBtn">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"></path></svg>
+      ダーク
+    </button>
+  </div>
+
+  <p class="drawer-section-label">機能</p>
+  <div class="drawer-menu-item">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 12-9 12s-9-5-9-12a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
+    現在地表示（利用中）
+  </div>
+  <div class="drawer-menu-item" style="opacity:0.5;">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+    AIと会話して目的地を決める（近日公開）
+  </div>
+
+  <p class="drawer-footnote">選択した表示モードは端末に保存され、次回起動時も引き継がれます。</p>
+</div>
+
 <button class="locate-btn" id="locateBtn" aria-label="現在地に戻る">
-  <svg viewBox="0 0 24 24" fill="none" stroke="#F2A65A" stroke-width="2">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
     <circle cx="12" cy="12" r="3"></circle>
     <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
   </svg>
 </button>
 
 <div class="permission-overlay" id="permOverlay">
-  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#F2A65A" stroke-width="1.5">
+  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.5">
     <path d="M12 21s-7-7.2-7-12a7 7 0 0 1 14 0c0 4.8-7 12-7 12z"></path>
     <circle cx="12" cy="9" r="2.5"></circle>
   </svg>
@@ -187,15 +333,74 @@
   const permOverlay = document.getElementById('permOverlay');
   const permBtn = document.getElementById('permBtn');
   const locateBtn = document.getElementById('locateBtn');
+  const menuBtn = document.getElementById('menuBtn');
+  const drawer = document.getElementById('drawer');
+  const drawerScrim = document.getElementById('drawerScrim');
+  const lightBtn = document.getElementById('lightBtn');
+  const darkBtn = document.getElementById('darkBtn');
+
+  // ---- テーマ管理 ----
+  const TILE_URLS = {
+    dark: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    light: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png'
+  };
+  const THEME_COLORS = { dark: '#0B0F1A', light: '#F4F5F8' };
+
+  function getStoredTheme() {
+    try {
+      return localStorage.getItem('drivemap-theme');
+    } catch (e) {
+      return null;
+    }
+  }
+  function storeTheme(theme) {
+    try { localStorage.setItem('drivemap-theme', theme); } catch (e) {}
+  }
+
+  let currentTheme = getStoredTheme() ||
+    (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+
+  let tileLayer = null;
+
+  function applyTheme(theme) {
+    currentTheme = theme;
+    document.documentElement.setAttribute('data-theme', theme);
+
+    document.querySelector('meta[name="theme-color"]').setAttribute('content', THEME_COLORS[theme]);
+    document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
+      .setAttribute('content', theme === 'light' ? 'default' : 'black-translucent');
+
+    if (tileLayer) map.removeLayer(tileLayer);
+    tileLayer = L.tileLayer(TILE_URLS[theme], {
+      attribution: '&copy; OpenStreetMap &copy; CARTO',
+      maxZoom: 19
+    }).addTo(map);
+
+    lightBtn.classList.toggle('active', theme === 'light');
+    darkBtn.classList.toggle('active', theme === 'dark');
+    storeTheme(theme);
+  }
+
+  lightBtn.addEventListener('click', () => applyTheme('light'));
+  darkBtn.addEventListener('click', () => applyTheme('dark'));
+
+  // ---- ドロワー開閉 ----
+  function openDrawer() {
+    drawer.classList.add('open');
+    drawerScrim.classList.add('open');
+  }
+  function closeDrawer() {
+    drawer.classList.remove('open');
+    drawerScrim.classList.remove('open');
+  }
+  menuBtn.addEventListener('click', openDrawer);
+  drawerScrim.addEventListener('click', closeDrawer);
 
   // 東京駅を初期表示位置（位置情報が取れるまでの仮表示）
   const map = L.map('map', { zoomControl: false, attributionControl: true })
     .setView([35.681236, 139.767125], 15);
 
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
-    maxZoom: 19
-  }).addTo(map);
+  applyTheme(currentTheme);
 
   let meMarker = null;
   let watchId = null;
